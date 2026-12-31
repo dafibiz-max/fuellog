@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fuel Log</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181b" media="(prefers-color-scheme: dark)">
+<style>
+:root { color-scheme:light; --bg:#f6f4ef; --card:#fff; --ink:#1f2328; --muted:#62666d; --line:#e2ded6; --accent:#2f6f5e; --on:#fff; --soft:#e9e6df; --good:#2f7d4f; --mid:#b7791f; --bad:#b3261e; --water:#dce9f3; }
+@media (prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#15181b; --card:#1f2327; --ink:#e8e6e1; --muted:#a2a8ae; --line:#33383d; --accent:#2b7663; --soft:#2c3136; --good:#58b07c; --mid:#d9a441; --bad:#f08a80; --water:#1c3a52; } }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.35 system-ui,-apple-system,Roboto,sans-serif; }
+main { max-width:600px; margin:0 auto; padding:0 12px 48px; }
+button,input { font:inherit; color:inherit; }
+button { border:0; border-radius:10px; background:var(--soft); min-height:48px; padding:8px 14px; font-weight:600; cursor:pointer; touch-action:manipulation; }
+button.main { background:var(--accent); color:var(--on); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+header { position:sticky; top:0; z-index:2; background:var(--bg); padding:10px 0 8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
+.days { display:flex; gap:8px; align-items:center; }
+.days button { min-width:52px; font-size:20px; }
+#date { flex:1; text-align:center; font-weight:700; font-size:19px; background:none; padding:4px; }
+#date small { display:block; font-weight:500; font-size:13px; color:var(--muted); }
+#sync { display:block; width:100%; min-height:34px; padding:6px 4px 0; background:none; font-size:14px; font-weight:500; color:var(--muted); }
+#sync.bad { color:var(--bad); font-weight:700; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; margin-top:12px; overflow:hidden; }
+.card h2 { display:flex; justify-content:space-between; margin:0; padding:12px 14px 8px; font-size:17px; }
+.card h2 span { font-weight:500; font-size:14px; color:var(--muted); }
+.card.water h2 { background:var(--water); padding-bottom:10px; }
+.row { display:flex; border-top:1px solid var(--line); }
+.eat { flex:1; min-width:0; display:flex; align-items:center; gap:12px; background:none; border-radius:0; padding:11px 6px 11px 14px; text-align:left; font-weight:500; min-height:60px; }
+.eat i { flex:none; width:30px; height:30px; border:2px solid var(--muted); border-radius:8px; display:grid; place-items:center; font-style:normal; font-weight:800; }
+.eat[aria-checked=true] i { background:var(--accent); border-color:var(--accent); color:var(--on); }
+.eat[aria-checked=true] b { color:var(--muted); }
+.eat span { min-width:0; overflow-wrap:anywhere; } .eat b { font-weight:600; display:block; } .eat small { color:var(--muted); font-size:14px; }
+.edit { background:none; border-radius:0; min-width:64px; color:var(--accent); font-size:15px; }
+@media (prefers-color-scheme:dark) { .edit { color:#62b7a0; } }
+.add { width:100%; background:none; border-radius:0; border-top:1px solid var(--line); color:var(--muted); }
+.goals { padding:12px 14px; } .goal { display:grid; grid-template-columns:88px 1fr 86px; gap:8px; align-items:center; font-size:15px; padding:4px 0; }
+.goal em { font-style:normal; text-align:right; font-variant-numeric:tabular-nums; }
+.bar { height:10px; border-radius:5px; background:var(--soft); position:relative; overflow:hidden; } .bar u { position:absolute; inset:0 auto 0 0; border-radius:5px; }
+.bar u:first-child { opacity:.35; }
+dialog { border:0; padding:0; margin:auto auto 0; width:100%; max-width:600px; max-height:92dvh; border-radius:18px 18px 0 0; background:var(--card); color:var(--ink); }
+dialog::backdrop { background:#0008; }
+.pad { padding:18px 16px 22px; } .pad h3 { margin:0 0 4px; font-size:19px; } .pad p { margin:0 0 14px; color:var(--muted); }
+.step { display:grid; grid-template-columns:72px 1fr 72px; gap:10px; } .step button { font-size:26px; min-height:60px; }
+.step input,.find,#code { width:100%; min-height:52px; text-align:center; font-size:22px; font-weight:700; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+#real { text-align:center; margin:10px 0 16px; color:var(--ink); font-weight:600; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; } .wide { width:100%; }
+#pick[open] { height:92dvh; display:flex; flex-direction:column; }
+.top { display:flex; gap:8px; padding:12px; border-bottom:1px solid var(--line); } .find { text-align:left; font-size:17px; font-weight:500; padding:0 12px; flex:1; min-width:0; }
+#list { overflow:auto; flex:1; } #list button { display:block; width:100%; background:none; border-radius:0; border-bottom:1px solid var(--line); text-align:left; padding:11px 16px; min-height:56px; }
+#list small { display:block; color:var(--muted); font-weight:400; font-size:14px; } #list h4 { margin:0; padding:12px 16px 6px; font-size:14px; color:var(--muted); }
+#toast { position:fixed; left:12px; right:12px; bottom:16px; margin:auto; max-width:520px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:#1f2328; color:#fff; padding:8px 8px 8px 16px; border-radius:12px; z-index:5; min-height:52px; border:1px solid #555; }
+#toast button { background:#fff2; color:#fff; min-height:44px; }
+#login { padding-top:15vh; } #login .card { padding:20px 16px; } #login h1 { font-size:22px; margin:0 0 6px; } #login p { color:var(--muted); margin:0 0 14px; } #code { margin-bottom:12px; } #loginErr { color:var(--bad) !important; }
+.ver { text-align:center; color:var(--muted); font-size:13px; margin-top:18px; }
+</style>
+</head>
+<body>
+<main id="login" hidden>
+  <form class="card" id="codeForm">
+    <h1>Fuel Log</h1>
+    <p>Type your Fuel Log code. You only do this once.</p>
+    <input id="code" aria-label="Fuel Log code" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">
+    <p id="loginErr" role="alert" hidden></p>
+    <button class="main wide">Open my log</button>
+  </form>
+</main>
+<main id="app" hidden>
+  <header>
+    <div class="days"><button id="prev" aria-label="Day before">◀</button><button id="date"></button><button id="next" aria-label="Day after">▶</button></div>
+    <button id="sync" aria-live="polite"></button>
+  </header>
+  <div id="day"></div>
+  <p class="ver">Fuel Log for phone v1.0.0</p>
+</main>
+<dialog id="edit" aria-labelledby="eName"><div class="pad">
+  <h3 id="eName"></h3><p id="eServ"></p>
+  <div class="step"><button id="less" aria-label="Less">−</button><input id="amt" type="number" inputmode="decimal" min="0" max="99" step="any" aria-label="Servings"><button id="more" aria-label="More">+</button></div>
+  <p id="real"></p>
+  <div class="two"><button id="swap">Swap food</button><button id="remove">Remove</button></div>
+  <button class="main wide" id="done">Done</button>
+</div></dialog>
+<dialog id="pick" aria-label="Pick a food">
+  <div class="top"><input class="find" id="find" type="search" placeholder="Search foods" aria-label="Search foods" autocomplete="off"><button id="cancel">Cancel</button></div>
+  <div id="list"></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<script>
+"use strict";
+const URL_ = "https://script.google.com/macros/s/AKfycbxqG2bfz0jCg03oxIb9nnAop51Cn_gSoZRpzlQ53Q8BtEaYXSrq40JNzWVaFpODAYyxow/exec";
+const CLEAR = "(clear)", N = 11, ROWS = [10, 10, 13, 1, 1];
+const CARDS = [[0, "Breakfast"], [4, "Water"], [1, "Lunch"], [3, "Water"], [2, "Dinner"]];
+const OLD = { "Electrolyte Mix  (pint 2)": "Electrolyte Mix", "Fish Oil  (breakfast dose)": "Breakfast supplements  (all)  —  1 dose",
+  "Fish Oil  (dinner dose)": "Dinner supplements  (fish oil + kelp)  —  1 dose" };
+const $ = id => document.getElementById(id);
+const get = (k, d) => { try { const v = localStorage.getItem("fl_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const put = (k, v) => { try { localStorage.setItem("fl_" + k, JSON.stringify(v)); } catch (e) {} };
+let code = get("code", ""), days = get("days", {}), foods = get("foods", null), custom = get("custom", []), foodsV = get("foodsV", ""), ops = get("ops", []), last = get("last", 0);
+let busy = false, gen = 0, problem = "", timer = 0, cur, today, cell = null, before = null;
+
+const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const shift = (s, n) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
+const norm = s => String(s).replace(/\s+/g, " ").trim().toLowerCase();
+const fmt = v => Math.abs(v) < .005 ? "0" : Math.abs(v - Math.round(v)) < .05 ? String(Math.round(v)) : v.toFixed(1);
+const fixed = s => OLD[s] || s.replace("Electrolyte Mix  (pint 2 \u2014 ", "Electrolyte Mix  (");
+function split(l) { const m = String(l).split(/\s{2,}—\s{2,}/); if (m.length > 1) return [m[0].trim(), m.slice(1).join(" — ").trim()]; const i = l.lastIndexOf(" — "); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l.trim(), ""]; }
+function amount(serving, k) {   // same rule as the Mac log: grams when the serving names them
+  const g = serving.match(/~?(\d+(?:\.\d+)?)\s*g\b/);
+  if (g) {
+    const x = g[1] * k, u = serving.match(/^(\d+(?:\.\d+)?)\s+(square|patty|link)s?\b/i); let c = "";
+    if (u) { const n = u[1] * k, w = u[2].toLowerCase(); c = " (" + fmt(n) + " " + (n === 1 ? w : w === "patty" ? "patties" : w + "s") + ")"; }
+    return (x >= 20 ? Math.round(x) : fmt(Math.round(x * 10) / 10)) + " g" + c;
+  }
+  const n = String(Math.round(k * 100) / 100);
+  return Math.abs(k - 1) < .001 ? serving || "1 serving" : serving ? n + " × " + serving : n + " servings";
+}
+const pad = a => { const x = (a || []).slice(); while (x.length < N) x.push(0); return x; };
+function vals(key, raw) {
+  const l = fixed(raw), c = custom.find(f => f.label === l); if (c) return pad(c.per);
+  if (!foods) return pad();
+  const lg = foods.legacy[key]; if (lg && lg[0] === l) return pad(lg[1]);
+  const o = foods.list.find(f => f[0] === l); if (o) return pad(o[1]);
+  const a = Object.values(foods.legacy).find(x => x[0] === l); if (a) return pad(a[1]);
+  const n = norm(l); let best = null, len = -1;
+  foods.list.forEach(f => { const m = norm(split(f[0])[0]); if (n.startsWith(m) && m.length > len) { best = f; len = m.length; } });
+  return pad(best && best[1]);
+}
+
+// ---- the day, with changes still waiting to save laid on top
+function rowsOf(date) {
+  const r = {}; Object.entries((days[date] || {}).r || {}).forEach(([k, v]) => r[k] = v.slice());
+  ops.forEach(o => { if (o.date !== date) return;
+    const x = r[o.key] || [CLEAR, null, 0]; if (x[0] !== (o.was || CLEAR) && x[0] !== o.set.item) return;
+    if ("item" in o.set) x[0] = o.set.item; if ("servings" in o.set) x[1] = o.set.servings; if ("check" in o.set) x[2] = o.set.check ? 1 : 0;
+    if (x[0] === CLEAR) delete r[o.key]; else r[o.key] = x; });
+  return r;
+}
+function change(date, key, was, set) {
+  const p = ops[ops.length - 1];
+  if (p && !p.sent && p.date === date && p.key === key && !("item" in set) && !("item" in p.set)) Object.assign(p.set, set);
+  else ops.push({ date, key, was, set });
+  put("ops", ops); draw(); clearTimeout(timer); timer = setTimeout(sync, 900);
+}
+
+async function call(body) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+  try { const r = await fetch(URL_, { method: "POST", body: JSON.stringify(Object.assign({ token: code }, body)), signal: c.signal }); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function sync() {
+  if (busy || !code) return; busy = true; status();
+  let again = false;
+  try {
+    if (ops.length) {
+      const batch = ops.slice(); batch.forEach(o => o.sent = 1);
+      const out = await call({ action: "save", ops: batch.map(({ date, key, was, set }) => ({ date, key, was, set })) });
+      if (!out.ok) throw out;
+      ops = ops.slice(batch.length); Object.assign(days, out.days); put("ops", ops);
+      if (out.skipped.length) toast("The Mac changed that food first. This is the latest.");
+      again = ops.length > 0;
+    } else {
+      const out = await call({ action: "load", foodsV: foods ? foodsV : "" });
+      if (!out.ok) throw out;
+      days = out.days; custom = out.custom; if (out.foods) { foods = out.foods; put("foods", foods); } foodsV = out.foodsV; put("foodsV", foodsV); put("custom", custom);
+    }
+    last = Date.now(); put("last", last); put("days", days); problem = "";
+    if (!$("app").hidden || !foods) show();
+  } catch (e) {
+    ops.forEach(o => delete o.sent);
+    if (e && e.error === "bad code") { code = ""; put("code", ""); busy = false; login("That code didn't work. Try again."); return; }
+    problem = navigator.onLine === false ? "No internet" : "Couldn't sync";
+  }
+  busy = false; draw(); if (again) sync();
+}
+function status() {
+  const s = $("sync"), n = ops.length; s.className = "";
+  if (problem) { s.className = "bad"; s.textContent = problem + (n ? ". " + n + (n === 1 ? " change" : " changes") + " saved on this phone." : ".") + " Tap to retry"; }
+  else if (n) s.textContent = "Saving…";
+  else if (busy) s.textContent = "Checking for changes…";
+  else s.textContent = last ? "Synced " + new Date(last).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · tap to refresh" : "";
+}
+
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+function draw() {
+  status(); if ($("app").hidden) return;
+  const rows = rowsOf(cur), wrap = el("div"), eaten = pad(), all = pad(); let n = 0, done = 0;
+  const names = { [shift(today, -1)]: "Yesterday", [today]: "Today", [shift(today, 1)]: "Tomorrow" };
+  $("date").textContent = new Date(cur + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const cards = CARDS.map(([si, name]) => {
+    const card = el("section", "card" + (name === "Water" ? " water" : "")), h = el("h2", "", name); card.append(h); let a = 0, b = 0;
+    for (let ri = 0; ri < ROWS[si]; ri++) {
+      const key = si + ":" + ri, x = rows[key]; if (!x) continue;
+      const k = x[1] == null ? 1 : x[1], v = vals(key, x[0]), [nm, sv] = split(fixed(x[0]));
+      a++; n++; if (x[2]) { b++; done++; } v.forEach((q, i) => { all[i] += q * k; if (x[2]) eaten[i] += q * k; });
+      const r = el("div", "row"), e = el("button", "eat"), t = el("span"), ed = el("button", "edit", "Edit");
+      e.setAttribute("role", "checkbox"); e.setAttribute("aria-checked", !!x[2]); e.dataset.k = key; ed.dataset.k = key;
+      t.append(el("b", "", nm), el("small", "", amount(sv, k))); e.append(el("i", "", x[2] ? "✓" : ""), t);
+      e.onclick = () => change(cur, key, x[0], { check: !x[2] });
+      ed.setAttribute("aria-label", "Edit " + nm); ed.onclick = () => openEdit(key); r.append(e, ed); card.append(r);
+    }
+    h.append(el("span", "", a ? b + " of " + a + " eaten" : ""));
+    if (a < ROWS[si]) { const p = el("button", "add", "+ Add food"); p.onclick = () => openPick(si, null); card.append(p); }
+    return card;
+  });
+  $("date").append(el("small", "", (names[cur] || "Tap for today") + (n ? " · " + done + " of " + n + " eaten" : "")));
+  const g = el("section", "card goals"), t = (foods && foods.targets) || [];
+  [["Sat fat", 10, 45, 1], ["Net carbs", 3, 30, 1], ["Fiber", 4, parseFloat(t[4]) || 30], ["Prebiotics", 5, parseFloat(t[5]) || 20]].forEach(([l, i, goal, max]) => {
+    const r = el("div", "goal"), b = el("div", "bar"), col = v => max ? (v <= goal + .05 ? "var(--good)" : "var(--bad)") : (v >= goal - .05 ? "var(--good)" : "var(--mid)");
+    [all[i], eaten[i]].forEach(v => { const u = el("u"); u.style.width = Math.max(0, Math.min(100, v / goal * 100)) + "%"; u.style.background = col(v); b.append(u); });
+    r.append(el("span", "", l), b, el("em", "", fmt(eaten[i]) + "/" + goal + " g")); g.append(r);
+  });
+  wrap.append(...cards, g);
+  const f = document.activeElement, fk = f && f.dataset && f.dataset.k, fc = f && f.className;
+  $("day").replaceChildren(wrap);
+  if (fk) { const q = [...wrap.querySelectorAll("[data-k]")].find(z => z.dataset.k === fk && z.className === fc); if (q) q.focus({ preventScroll: true }); }
+}
+
+// ---- edit one food
+function openEdit(key) {
+  const x = rowsOf(cur)[key]; if (!x) return;
+  cell = { date: cur, key, item: x[0], start: x[1] == null ? 1 : x[1] }; const [n, s] = split(fixed(x[0]));
+  $("eName").textContent = n; $("eServ").textContent = s ? "1 serving = " + s : ""; $("amt").value = cell.start; real(); $("edit").showModal(); $("done").focus();
+}
+const amt = () => { const v = parseFloat($("amt").value); return isFinite(v) ? Math.min(99, Math.max(0, v)) : null; };
+function real() { const v = amt(); $("real").textContent = v == null ? "Type a number" : amount(split(fixed(cell.item))[1], v); }
+function step(d) { $("amt").value = Math.max(0, Math.round(((amt() || 0) + d) * 100) / 100); real(); }
+function keep() { const v = amt(); if (cell && v != null && v !== cell.start) { change(cell.date, cell.key, cell.item, { servings: v }); cell.start = v; } }
+$("less").onclick = () => step(-.25); $("more").onclick = () => step(.25); $("amt").oninput = real; $("amt").onfocus = e => e.target.select();
+$("amt").onkeydown = e => { if (e.key === "Enter") $("edit").close(); };
+$("done").onclick = () => $("edit").close();
+$("edit").addEventListener("close", () => { if (cell) keep(); cell = null; });
+$("remove").onclick = () => {
+  const c = cell, x = rowsOf(c.date)[c.key]; cell = null; $("edit").close(); if (!x) return;
+  change(c.date, c.key, x[0], { item: CLEAR, servings: null, check: false });
+  toast("Removed " + split(fixed(x[0]))[0], () => change(c.date, c.key, CLEAR, { item: x[0], servings: x[1], check: !!x[2] }));
+};
+$("swap").onclick = () => { const c = cell; cell = null; $("edit").close(); openPick(+c.key.split(":")[0], c); };
+
+// ---- pick a food
+let target = null;
+function openPick(si, c) { target = { si, c, date: cur }; $("find").value = ""; listFoods(); $("pick").showModal(); $("list").scrollTop = 0; if (!c) $("find").blur(); }
+function listFoods() {
+  const words = norm($("find").value).split(" ").filter(Boolean), box = document.createDocumentFragment();
+  const all = ((foods && foods.list) || []).map(f => f[0]).concat(custom.map(f => f.label));
+  const row = l => { const [n, s] = split(l), b = el("button", "", n); if (s) b.append(el("small", "", s)); b.onclick = () => choose(l); return b; };
+  if (!words.length) {
+    const c = {}; Object.keys(days).filter(d => d <= today).forEach(d => Object.entries(days[d].r).forEach(([k, v]) => { if (+k.split(":")[0] === target.si) c[fixed(v[0])] = (c[fixed(v[0])] || 0) + 1; }));
+    const top = Object.entries(c).filter(x => all.includes(x[0])).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (top.length) box.append(el("h4", "", "You use these most here"), ...top.map(x => row(x[0])), el("h4", "", "All foods"));
+  }
+  const hit = all.filter(l => { const n = norm(l); return words.every(w => n.includes(w)); });
+  box.append(...hit.map(row)); if (!hit.length) box.append(el("h4", "", "No food by that name"));
+  $("list").replaceChildren(box);
+}
+$("find").oninput = listFoods; $("cancel").onclick = () => $("pick").close();
+function choose(label) {
+  const { si, c, date } = target; $("pick").close(); const rows = rowsOf(date);
+  if (c) { if (rows[c.key] && rows[c.key][0] === c.item) change(date, c.key, c.item, { item: label, servings: 1 }); else toast("That food changed. Try again."); return; }
+  for (let ri = 0; ri < ROWS[si]; ri++) if (!rows[si + ":" + ri]) { change(date, si + ":" + ri, CLEAR, { item: label, servings: 1, check: false }); return; }
+  toast("That meal is full.");
+}
+
+let tt = 0;
+function toast(text, undo) { const t = $("toast"), b = t.querySelector("button"); t.firstElementChild.textContent = text; b.hidden = !undo; b.onclick = () => { t.hidden = true; undo && undo(); }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 6000); }
+
+function go(d) { cur = d; draw(); scrollTo(0, 0); }
+$("prev").onclick = () => go(shift(cur, -1)); $("next").onclick = () => go(shift(cur, 1)); $("date").onclick = () => go(today); $("sync").onclick = sync;
+function login(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").hidden = !err; $("loginErr").textContent = err || ""; }
+function show() { $("login").hidden = true; $("app").hidden = false; }
+$("codeForm").onsubmit = async e => { e.preventDefault(); const v = $("code").value.trim().toLowerCase(); if (!v || busy) return; const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Opening…";
+  code = v; await sync(); b.disabled = false; b.textContent = "Open my log";
+  if (code && last && !problem) { put("code", code); show(); draw(); } else if (code) { code = ""; login(problem + ". Try again."); } };
+function wake() { const t = iso(new Date()); if (t !== today) { if (cur === today) cur = t; today = t; draw(); } if (code && !document.hidden) sync(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if ($("edit").open) keep(); if (ops.length) sync(); } else wake(); });
+addEventListener("online", wake); setInterval(() => { if (!document.hidden && !$("edit").open && !$("pick").open) wake(); }, 60000);
+ops.forEach(o => delete o.sent);
+cur = today = iso(new Date());
+if (code) { show(); draw(); sync(); } else login();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
