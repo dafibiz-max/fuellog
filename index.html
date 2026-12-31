@@ -16,9 +16,11 @@ body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.35 system-u
 main { max-width:600px; margin:0 auto; padding:0 12px 48px; }
 button,input { font:inherit; color:inherit; }
 button { border:0; border-radius:10px; background:var(--soft); min-height:48px; padding:8px 14px; font-weight:600; cursor:pointer; touch-action:manipulation; }
+button:disabled { opacity:.35; }
 button.main { background:var(--accent); color:var(--on); }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 header { position:sticky; top:0; z-index:2; background:var(--bg); padding:10px 0 8px; margin-bottom:4px; border-bottom:1px solid var(--line); }
+.tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; } .tabs button { min-height:44px; } .tabs button[aria-pressed=true] { background:var(--accent); color:var(--on); }
 .days { display:flex; gap:8px; align-items:center; }
 .days button { min-width:52px; font-size:20px; }
 #date { flex:1; text-align:center; font-weight:700; font-size:19px; background:none; padding:4px; }
@@ -71,11 +73,12 @@ dialog::backdrop { background:#0008; }
 </main>
 <main id="app" hidden>
   <header>
+    <div class="tabs"><button id="tabLog" aria-pressed="true">Food log</button><button id="tabShop" aria-pressed="false">Shopping</button></div>
     <div class="days"><button id="prev" aria-label="Day before">◀</button><button id="date"></button><button id="next" aria-label="Day after">▶</button></div>
     <button id="sync" aria-live="polite"></button>
   </header>
   <div id="day"></div>
-  <p class="ver">Fuel Log for phone v1.0.0</p>
+  <p class="ver">Fuel Log for phone v1.1.0</p>
 </main>
 <dialog id="edit" aria-labelledby="eName"><div class="pad">
   <h3 id="eName"></h3><p id="eServ"></p>
@@ -99,8 +102,8 @@ const OLD = { "Electrolyte Mix  (pint 2)": "Electrolyte Mix", "Fish Oil  (breakf
 const $ = id => document.getElementById(id);
 const get = (k, d) => { try { const v = localStorage.getItem("fl_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
 const put = (k, v) => { try { localStorage.setItem("fl_" + k, JSON.stringify(v)); } catch (e) {} };
-let code = get("code", ""), days = get("days", {}), foods = get("foods", null), custom = get("custom", []), foodsV = get("foodsV", ""), ops = get("ops", []), last = get("last", 0);
-let busy = false, gen = 0, problem = "", timer = 0, cur, today, cell = null, before = null;
+let code = get("code", ""), days = get("days", {}), foods = get("foods", null), custom = get("custom", []), foodsV = get("foodsV", ""), ops = get("ops", []), shop = get("shop", null), shopV = get("shopV", ""), checks = get("checks", {}), sops = get("sops", []), last = get("last", 0);
+let view = "log", wk = null, busy = false, gen = 0, problem = "", timer = 0, cur, today, cell = null, before = null;
 
 const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const shift = (s, n) => { const d = new Date(s + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
@@ -155,29 +158,31 @@ async function sync() {
   if (busy || !code) return; busy = true; status();
   let again = false;
   try {
-    if (ops.length) {
-      const batch = ops.slice(); batch.forEach(o => o.sent = 1);
-      const out = await call({ action: "save", ops: batch.map(({ date, key, was, set }) => ({ date, key, was, set })) });
+    if (ops.length || sops.length) {
+      const batch = ops.slice(), sb = sops.slice(); batch.concat(sb).forEach(o => o.sent = 1);
+      const out = await call({ action: "save", ops: batch.map(({ date, key, was, set }) => ({ date, key, was, set })), shop: sb.map(({ w, id, on, at }) => ({ w, id, on, at })) });
       if (!out.ok) throw out;
+      sops = sops.slice(sb.length); put("sops", sops); if (out.checks) { checks = out.checks; put("checks", checks); }
       ops = ops.slice(batch.length); Object.assign(days, out.days); put("ops", ops);
       if (out.skipped.length) toast("The Mac changed that food first. This is the latest.");
-      again = ops.length > 0;
+      again = ops.length + sops.length > 0;
     } else {
-      const out = await call({ action: "load", foodsV: foods ? foodsV : "" });
+      const out = await call({ action: "load", foodsV: foods ? foodsV : "", shopV: shop ? shopV : "" });
       if (!out.ok) throw out;
       days = out.days; custom = out.custom; if (out.foods) { foods = out.foods; put("foods", foods); } foodsV = out.foodsV; put("foodsV", foodsV); put("custom", custom);
+      if (out.shop) { shop = out.shop; put("shop", shop); } if (out.shopV) { shopV = out.shopV; put("shopV", shopV); } if (out.checks) { checks = out.checks; put("checks", checks); }
     }
     last = Date.now(); put("last", last); put("days", days); problem = "";
     if (!$("app").hidden || !foods) show();
   } catch (e) {
-    ops.forEach(o => delete o.sent);
+    ops.concat(sops).forEach(o => delete o.sent);
     if (e && e.error === "bad code") { code = ""; put("code", ""); busy = false; login("That code didn't work. Try again."); return; }
     problem = navigator.onLine === false ? "No internet" : "Couldn't sync";
   }
   busy = false; draw(); if (again) sync();
 }
 function status() {
-  const s = $("sync"), n = ops.length; s.className = "";
+  const s = $("sync"), n = ops.length + sops.length; s.className = "";
   if (problem) { s.className = "bad"; s.textContent = problem + (n ? ". " + n + (n === 1 ? " change" : " changes") + " saved on this phone." : ".") + " Tap to retry"; }
   else if (n) s.textContent = "Saving…";
   else if (busy) s.textContent = "Checking for changes…";
@@ -187,6 +192,10 @@ function status() {
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 function draw() {
   status(); if ($("app").hidden) return;
+  $("tabLog").setAttribute("aria-pressed", view === "log"); $("tabShop").setAttribute("aria-pressed", view === "shop");
+  $("prev").setAttribute("aria-label", view === "shop" ? "Week before" : "Day before"); $("next").setAttribute("aria-label", view === "shop" ? "Week after" : "Day after");
+  $("prev").disabled = $("next").disabled = false;
+  if (view === "shop") return drawShop();
   const rows = rowsOf(cur), wrap = el("div"), eaten = pad(), all = pad(); let n = 0, done = 0;
   const names = { [shift(today, -1)]: "Yesterday", [today]: "Today", [shift(today, 1)]: "Tomorrow" };
   $("date").textContent = new Date(cur + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -214,10 +223,51 @@ function draw() {
     r.append(el("span", "", l), b, el("em", "", fmt(eaten[i]) + "/" + goal + " g")); g.append(r);
   });
   wrap.append(...cards, g);
+  put_(wrap);
+}
+function put_(wrap) {   // show it, keeping the focus where it was
   const f = document.activeElement, fk = f && f.dataset && f.dataset.k, fc = f && f.className;
   $("day").replaceChildren(wrap);
   if (fk) { const q = [...wrap.querySelectorAll("[data-k]")].find(z => z.dataset.k === fk && z.className === fc); if (q) q.focus({ preventScroll: true }); }
 }
+
+// ---- shopping list: the Mac's list for each week; checks go both ways
+function thisWeek() {   // index of the week today is in (labels start with the Monday, like "Dec 28–Jan 3")
+  const now = new Date(today + "T12:00"); let at = 0;
+  shop.weeks.forEach(([, label], i) => {
+    const m = label.match(/^[A-Z][a-z]{2} \d+/); if (!m) return;
+    const near = [-1, 0, 1].map(y => new Date(m[0] + ", " + (now.getFullYear() + y) + " 00:00")).sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+    if (near <= now) at = i;
+  });
+  return at;
+}
+function weekAt() { const i = shop.weeks.findIndex(w => w[0] === wk); return i < 0 ? thisWeek() : i; }
+function drawShop() {
+  if (!shop) { $("date").textContent = "Shopping list"; $("prev").disabled = $("next").disabled = true; put_(el("p", "ver", problem ? "The list needs internet the first time." : "Loading the list…")); return; }
+  const i = weekAt(), [w, label] = shop.weeks[i], on = Object.assign({}, checks[w]), wrap = el("div"), rows = shop.lists[w];
+  sops.forEach(o => { if (o.w === w) on[o.id] = o.on; });
+  $("prev").disabled = i === 0; $("next").disabled = i === shop.weeks.length - 1;
+  const [dates, extra] = label.split(" · "), t = thisWeek(), n = rows.filter(r => on[r[0]]).length;
+  $("date").textContent = dates;
+  $("date").append(el("small", "", [i === t ? "This week" : i === t + 1 ? "Next week" : i === t - 1 ? "Last week" : "Tap for this week", extra, n + " of " + rows.length + " checked"].filter(Boolean).join(" · ")));
+  shop.cats.forEach(cat => {
+    const items = rows.filter(r => r[1] === cat); if (!items.length) return;
+    const card = el("section", "card"), h = el("h2", "", cat); h.append(el("span", "", items.filter(r => on[r[0]]).length + " of " + items.length)); card.append(h);
+    items.forEach(([id, , name, amt]) => {
+      const r = el("div", "row"), e = el("button", "eat"), s = el("span");
+      e.setAttribute("role", "checkbox"); e.setAttribute("aria-checked", !!on[id]); e.dataset.k = id;
+      s.append(el("b", "", name), el("small", "", amt)); e.append(el("i", "", on[id] ? "✓" : ""), s);
+      e.onclick = () => {
+        sops = sops.filter(o => o.sent || o.w !== w || o.id !== id); sops.push({ w, id, on: on[id] ? 0 : 1, at: Date.now() });
+        put("sops", sops); draw(); clearTimeout(timer); timer = setTimeout(sync, 900);
+      };
+      r.append(e); card.append(r);
+    });
+    wrap.append(card);
+  });
+  put_(wrap);
+}
+function look(v, w) { view = v; wk = w || null; put("view", { day: today, view, wk }); draw(); scrollTo(0, 0); }
 
 // ---- edit one food
 function openEdit(key) {
@@ -268,17 +318,20 @@ let tt = 0;
 function toast(text, undo) { const t = $("toast"), b = t.querySelector("button"); t.firstElementChild.textContent = text; b.hidden = !undo; b.onclick = () => { t.hidden = true; undo && undo(); }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 6000); }
 
 function go(d) { cur = d; draw(); scrollTo(0, 0); }
-$("prev").onclick = () => go(shift(cur, -1)); $("next").onclick = () => go(shift(cur, 1)); $("date").onclick = () => go(today); $("sync").onclick = sync;
+function move(n) { if (view === "log") return go(shift(cur, n)); const x = shop && shop.weeks[weekAt() + n]; if (x) look("shop", x[0]); }
+$("prev").onclick = () => move(-1); $("next").onclick = () => move(1); $("date").onclick = () => view === "log" ? go(today) : look("shop");
+$("tabLog").onclick = () => look("log"); $("tabShop").onclick = () => look("shop", wk); $("sync").onclick = sync;
 function login(err) { $("app").hidden = true; $("login").hidden = false; $("loginErr").hidden = !err; $("loginErr").textContent = err || ""; }
 function show() { $("login").hidden = true; $("app").hidden = false; }
 $("codeForm").onsubmit = async e => { e.preventDefault(); const v = $("code").value.trim().toLowerCase(); if (!v || busy) return; const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Opening…";
   code = v; await sync(); b.disabled = false; b.textContent = "Open my log";
   if (code && last && !problem) { put("code", code); show(); draw(); } else if (code) { code = ""; login(problem + ". Try again."); } };
 function wake() { const t = iso(new Date()); if (t !== today) { if (cur === today) cur = t; today = t; draw(); } if (code && !document.hidden) sync(); }
-document.addEventListener("visibilitychange", () => { if (document.hidden) { if ($("edit").open) keep(); if (ops.length) sync(); } else wake(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if ($("edit").open) keep(); if (ops.length || sops.length) sync(); } else wake(); });
 addEventListener("online", wake); setInterval(() => { if (!document.hidden && !$("edit").open && !$("pick").open) wake(); }, 60000);
-ops.forEach(o => delete o.sent);
+ops.concat(sops).forEach(o => delete o.sent);
 cur = today = iso(new Date());
+{ const v = get("view", null); if (v && v.day === today) { view = v.view; wk = v.wk; } }   // same day: open where it was left
 if (code) { show(); draw(); sync(); } else login();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
